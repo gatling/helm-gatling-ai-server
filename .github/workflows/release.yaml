@@ -1,0 +1,230 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Bump type'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - patch-milestone
+          - minor
+          - minor-milestone
+          - major
+          - major-milestone
+
+permissions:
+  contents: read
+
+jobs:
+  version-bump:
+    runs-on: ubuntu-latest
+    outputs:
+      next-tag: ${{ steps.version.outputs.next-tag }}
+      next-version: ${{ steps.version.outputs.next-version }}
+      environment: ${{ steps.determine-environment.outputs.environment }}
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Run Version Bump Action
+        uses: gatling/internal-actions@28228e1450d8999d09290e603d50ee506f8d5522 # version-bump/v1.0.1
+        id: version
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          prefix: 'v'
+          repo: ${{ github.repository }}
+          bump: ${{ inputs.bump || 'patch' }}
+
+      # Decided from the bump asked for, as the Terraform modules' release workflows do: a milestone
+      # version carries an M<timestamp> marker, never the word "milestone".
+      - name: Determine environment
+        id: determine-environment
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
+        run: |
+          if [[ "$BUMP" == *-milestone ]]; then
+            echo "environment=dev" >> "$GITHUB_OUTPUT"
+          else
+            echo "environment=production" >> "$GITHUB_OUTPUT"
+          fi
+  release:
+    needs: version-bump
+    runs-on: ubuntu-latest
+    environment: ${{ needs.version-bump.outputs.environment }}
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          token: ${{ secrets.GATLING_CI_TOKEN }}
+
+      - name: Update Chart.yaml with version
+        env:
+          VERSION: ${{ needs.version-bump.outputs.next-version }}
+        run: |
+          sed -i "s/^version:.*/version: $VERSION/" Chart.yaml
+
+          echo "Updated Chart.yaml to version $VERSION"
+          grep -E '^version:' Chart.yaml
+
+      - name: Set up Helm
+        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: 'latest'
+
+      - name: Lint Helm chart
+        run: helm lint .
+
+      - name: Package Helm chart
+        run: |
+          helm package ./ --destination ./packaged-charts/
+          echo "Packaged chart:"
+          ls -lh ./packaged-charts/
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit and push version change
+        env:
+          VERSION: ${{ needs.version-bump.outputs.next-version }}
+        # The first release finds Chart.yaml at its version already (0.1.0): there is nothing to commit then.
+        run: |
+          git add Chart.yaml
+          if git diff --cached --quiet; then
+            echo "Chart.yaml already holds version $VERSION"
+          else
+            git commit -m "chore: bump helm chart version to $VERSION"
+            git push
+          fi
+
+      - name: Create and Push Tag
+        env:
+          NEXT_TAG: ${{ needs.version-bump.outputs.next-tag }}
+          NEXT_VERSION: ${{ needs.version-bump.outputs.next-version }}
+        run: |
+          echo "The next tag is $NEXT_TAG"
+          git tag -a "$NEXT_TAG" -m "Release $NEXT_VERSION"
+          git push origin "$NEXT_TAG"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3
+        with:
+          role-to-assume: ${{ vars.SE_HELM_AWS_ROLE }}
+          aws-region: ${{ vars.SE_HELM_AWS_S3_REGION }}
+
+      # The repository's landing page (index.html, gatling.png, favicon.ico) belongs to helm-control-plane: this
+      # workflow uploads the chart and its index entry only.
+      - name: Upload to S3
+        env:
+          S3_BUCKET: ${{ vars.SE_HELM_AWS_S3_BUCKET }}
+          S3_REGION: ${{ vars.SE_HELM_AWS_S3_REGION }}
+          VERSION: ${{ needs.version-bump.outputs.next-version }}
+        run: |
+          CHART_FILE="gatling-ai-server-${VERSION}.tgz"
+
+          aws s3 cp "./packaged-charts/$CHART_FILE" \
+            "s3://${S3_BUCKET}/charts/$CHART_FILE" \
+            --region "${S3_REGION}"
+
+          echo "Chart uploaded to s3://${S3_BUCKET}/charts/$CHART_FILE"
+
+      # The index lists every chart of the repository, enterprise-locations-packages included: it is merged, never
+      # rewritten, so the release stops when the current index cannot be read.
+      - name: Update Helm repository index
+        env:
+          S3_BUCKET: ${{ vars.SE_HELM_AWS_S3_BUCKET }}
+          S3_REGION: ${{ vars.SE_HELM_AWS_S3_REGION }}
+          HELM_REPO_URL: ${{ vars.SE_HELM_BASE_URL }}
+        run: |
+          aws s3 cp "s3://${S3_BUCKET}/index.yaml" ./index.yaml \
+            --region "${S3_REGION}"
+
+          helm repo index ./packaged-charts/ \
+            --url "${HELM_REPO_URL}/charts" \
+            --merge ./index.yaml
+
+          aws s3 cp ./packaged-charts/index.yaml \
+            "s3://${S3_BUCKET}/index.yaml" \
+            --region "${S3_REGION}"
+
+          echo "Repository index updated at /index.yaml"
+
+      - name: Create CloudFront invalidation (dev)
+        if: needs.version-bump.outputs.environment == 'dev'
+        env:
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.SE_HELM_AWS_CLOUDFRONT_DISTRIBUTION_ID }}
+        run: aws cloudfront create-invalidation --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" --paths "/*"
+
+      - name: Create CloudFront invalidation (production)
+        if: needs.version-bump.outputs.environment == 'production'
+        env:
+          DOCUMENT_NAME: ${{ vars.CLOUDFRONT_INVALIDATION_DOCUMENT }}
+        run: |
+          aws ssm start-automation-execution \
+            --region eu-west-3 \
+            --document-name "${DOCUMENT_NAME}"
+
+      - name: Read Changelog
+        id: changelog
+        run: |
+          CHANGELOG=$(cat CHANGELOG.md)
+          {
+            echo "content<<EOF"
+            echo "$CHANGELOG"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        if: needs.version-bump.outputs.environment == 'production'
+        with:
+          tag_name: ${{ needs.version-bump.outputs.next-tag }}
+          name: Helm Chart ${{ needs.version-bump.outputs.next-version }}
+          files: ./packaged-charts/*.tgz
+          draft: ${{ needs.version-bump.outputs.environment != 'production' }}
+          body: |
+            ## Helm Chart Release ${{ needs.version-bump.outputs.next-version }}
+
+            **Type**: ${{ needs.version-bump.outputs.environment == 'production' && 'Production Release' || 'Milestone (Development)' }}
+            **Environment**: ${{ needs.version-bump.outputs.environment }}
+            **Bump**: ${{ github.event.inputs.bump }}
+
+            ### Installation
+
+            ```bash
+            # Add the Helm repository
+            helm repo add ${{ vars.SE_HELM_REPO_NAME }} ${{ vars.SE_HELM_BASE_URL }}
+
+            # Update repositories
+            helm repo update
+
+            # Install the chart in the namespace of the Secret the README has you create, with the required values
+            helm install gatling-ai-server ${{ vars.SE_HELM_REPO_NAME }}/gatling-ai-server --version ${{ needs.version-bump.outputs.next-version }} \
+              --namespace gatling \
+              --set server.publicBaseUrl=https://<your hostname> \
+              --set server.model.baseUrl=<your model endpoint's root URL> \
+              --set server.model.name=<your model> \
+              --set secret.name=gatling-ai-server
+            ```
+
+            ### Changes
+            ${{ steps.changelog.outputs.content }}
+
+      - name: Reset Changelog
+        if: ${{ !contains(inputs.bump, 'milestone') }}
+        run: |
+          echo "No changes" > CHANGELOG.md
+          git add CHANGELOG.md
+          git commit -m "chore: reset CHANGELOG.md after release"
+          git push
