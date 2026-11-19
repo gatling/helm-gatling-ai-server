@@ -1,0 +1,73 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    env:
+      # The values the chart requires, which have no default.
+      REQUIRED_VALUES: >-
+        --set server.publicBaseUrl=https://gatling-ai.example.com
+        --set server.model.baseUrl=https://api.example.com/v1/
+        --set server.model.name=example-model
+        --set secret.name=gatling-ai-server
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Helm
+        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: 'latest'
+
+      - name: Lint Helm Chart
+        run: |
+          read -r -a required <<< "$REQUIRED_VALUES"
+          helm lint .
+          helm lint --strict . "${required[@]}"
+
+      - name: Validate Helm Templates
+        run: |
+          read -r -a required <<< "$REQUIRED_VALUES"
+          # Outside the chart's folder, so that helm package leaves them out.
+          mkdir -p "$RUNNER_TEMP/rendered"
+          helm template gatling-ai-server . "${required[@]}" > "$RUNNER_TEMP/rendered/default.yaml"
+          helm template gatling-ai-server . "${required[@]}" --set ingress.enabled=true > "$RUNNER_TEMP/rendered/ingress.yaml"
+          helm template gatling-ai-server . "${required[@]}" --set persistence.enabled=false > "$RUNNER_TEMP/rendered/no-persistence.yaml"
+          helm template gatling-ai-server . "${required[@]}" --set persistence.existingClaim=gatling-ai-server-data > "$RUNNER_TEMP/rendered/existing-claim.yaml"
+          if helm template gatling-ai-server . > /dev/null 2>&1; then
+            echo "The chart rendered without its required values"
+            exit 1
+          fi
+
+      - name: Setup kubeconform
+        uses: bmuschko/setup-kubeconform@e5d264ec1eafe2314e750c429a9da7639dd5a003 # v1.1.0
+
+      - name: Validate with kubeconform
+        run: |
+          for version in 1.33.0 1.34.0 1.35.0 1.36.0 1.37.0; do
+            echo "=== Validating against Kubernetes $version ==="
+            for manifest in "$RUNNER_TEMP"/rendered/*.yaml; do
+              kubeconform \
+                -kubernetes-version "$version" \
+                -strict \
+                -summary \
+                "$manifest"
+            done
+          done
+
+      - name: Package Helm chart
+        run: |
+          helm package ./ --destination ./packaged-charts/
+          echo "Packaged chart:"
+          ls -lh ./packaged-charts/
