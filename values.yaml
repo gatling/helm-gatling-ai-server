@@ -1,0 +1,144 @@
+# Override the chart's name in the resource names and labels.
+nameOverride: ""
+# Override the full name of every resource (by default the release name, followed by the chart's name unless the
+# release name already contains it).
+fullnameOverride: ""
+
+# ----------------------------------------------------------------------
+# IMAGE
+# ----------------------------------------------------------------------
+image:
+  # Docker image of Gatling AI Server, for linux/amd64 and linux/arm64.
+  repository: gatlingcorp/gatling-ai-server
+  # Image tag. latest is the version Gatling published last: pin a release version in production, and upgrade on
+  # purpose.
+  tag: "latest"
+  # How to pull the image (Always, IfNotPresent, Never). Always fetches what latest points to at each pod start.
+  pullPolicy: Always
+# List of existing Kubernetes Secrets to pull images from private registries, for example a mirror of the image.
+imagePullSecrets: []
+
+# ----------------------------------------------------------------------
+# SERVER SETTINGS
+# ----------------------------------------------------------------------
+server:
+  # Required. The https URL your users' MCP clients reach the server at, served by your ingress or gateway, for
+  # example https://gatling-ai.example.com. The server builds its upload and download URLs and its OAuth protected
+  # resource metadata from it (GATLING_SERVER_PUBLIC_BASE_URL).
+  publicBaseUrl: ""
+  model:
+    # Required. The root URL of the OpenAI-compatible model endpoint that ports the code snippets of your plans, for
+    # example https://api.anthropic.com/v1/ or https://api.openai.com/v1/ (GATLING_MODEL_ENDPOINT_BASE_URL).
+    baseUrl: ""
+    # Required. The model's name at the provider (GATLING_MODEL_ENDPOINT_MODEL).
+    name: ""
+
+# The Secret that holds the server's secrets, which you create in the release's namespace before installing:
+#   kubectl create secret generic gatling-ai-server \
+#     --from-literal=model-api-key=<your model endpoint API key> \
+#     --from-literal=request-state-key="$(openssl rand -base64 32)"
+# The chart never holds a secret value. The server reads both keys at startup: after changing one, run
+# kubectl rollout restart deployment/<release full name>.
+secret:
+  # Required. The name of the Secret.
+  name: ""
+  # The Secret's key that holds the model endpoint's API key (GATLING_MODEL_ENDPOINT_API_KEY).
+  modelApiKeyKey: model-api-key
+  # The Secret's key that holds the request state key: at least 32 random bytes in base64, which signs the state of
+  # the questions a conversion asks a stateless MCP client (GATLING_MCP_REQUEST_STATE_KEY). Optional: without it, such
+  # a client is asked no question, and the server logs a warning at startup.
+  requestStateKeyKey: request-state-key
+
+# Extra environment variables of the server: any setting of https://docs.gatling.io/ai/server/configuration/, as
+# name/value or name/valueFrom entries. If you raise GATLING_SERVER_SYNC_TIMEOUT, keep your ingress or gateway timeout
+# at least 60 seconds above it.
+env: []
+# - name: GATLING_CONVERSIONS_HISTORY_ENABLED
+#   value: "true"
+# - name: QUARKUS_LOG_CONSOLE_JSON_ENABLED
+#   value: "true"
+
+# Extra environment variables of the server, read from whole ConfigMaps or Secrets.
+envFrom: []
+# - configMapRef:
+#     name: gatling-ai-server-settings
+
+# ----------------------------------------------------------------------
+# PERSISTENCE
+# ----------------------------------------------------------------------
+# The server's data folder, /deployments/data: the model token counts and the audit trail (an SQLite file), and the
+# conversion history when you turn it on. Conversions, uploads and downloads are in memory, lost at each restart.
+persistence:
+  # Keep the data folder on a PersistentVolumeClaim. When false, it is an emptyDir, emptied at each restart.
+  enabled: true
+  # StorageClass of the claim the chart creates. Empty uses the cluster's default StorageClass.
+  storageClass: ""
+  # Access modes of the claim the chart creates.
+  accessModes:
+    - ReadWriteOnce
+  # Size of the claim the chart creates.
+  size: 1Gi
+  # Name of an existing claim to use instead of creating one. Its volume must be writable by user 1001 or group 0,
+  # and not mounted noexec.
+  existingClaim: ""
+
+# ----------------------------------------------------------------------
+# INGRESS
+# ----------------------------------------------------------------------
+# The Ingress that serves the server's public URL. The chart always creates a ClusterIP Service on port 80, which you
+# can route a Gateway API HTTPRoute or your own load balancer to instead.
+# Whatever serves the URL must terminate TLS and, from the client to the server:
+#   - keep a request open for at least 630 seconds: every idle, read and request timeout on the path, since one tool
+#     call waits up to 9 minutes 30 seconds and the response comes at the end;
+#   - accept request bodies of at least 10 MiB, the largest upload (GATLING_UPLOAD_MAX_BYTES);
+#   - not buffer responses.
+ingress:
+  # Create the Ingress.
+  enabled: false
+  # IngressClass of your ingress controller. Empty uses the cluster's default IngressClass.
+  className: ""
+  # Annotations of your ingress controller that set the timeout, body limit and buffering above. Examples:
+  annotations: {}
+    # AWS Load Balancer Controller, which needs target-type ip with the chart's ClusterIP Service:
+    # alb.ingress.kubernetes.io/target-type: ip
+    # alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=630
+    # alb.ingress.kubernetes.io/healthcheck-path: /q/health/ready
+    # Ingress NGINX (retired in March 2026), timeouts in seconds:
+    # nginx.ingress.kubernetes.io/proxy-read-timeout: "630"
+    # nginx.ingress.kubernetes.io/proxy-send-timeout: "630"
+    # nginx.ingress.kubernetes.io/proxy-body-size: 10m
+    # nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  # Hosts and paths of the Ingress. The host is the one of server.publicBaseUrl. The server needs every path: /mcp,
+  # /uploads, /downloads and /.well-known/oauth-protected-resource.
+  hosts:
+    - host: gatling-ai.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # TLS of the Ingress: the Secret that holds the certificate of each host, or the annotations of your certificate
+  # manager.
+  tls: []
+  # - secretName: gatling-ai-server-tls
+  #   hosts:
+  #     - gatling-ai.example.com
+
+# ----------------------------------------------------------------------
+# POD
+# ----------------------------------------------------------------------
+# Resource requests and limits of the server's container. The JVM's heap takes 75% of the memory limit.
+resources:
+  requests:
+    cpu: "1"
+    memory: 2Gi
+  limits:
+    memory: 2Gi
+# Annotations added to the server's pod.
+podAnnotations: {}
+# Labels added to the server's pod.
+podLabels: {}
+# Constrains the pod to nodes that match these key-value labels.
+nodeSelector: {}
+# Tolerations let the pod be scheduled on nodes with matching taints.
+tolerations: []
+# Affinity rules (nodeAffinity, podAffinity, or podAntiAffinity).
+affinity: {}

@@ -1,0 +1,8 @@
+# Chart packages, written by helm package
+*.tgz
+packaged-charts/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/

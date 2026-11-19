@@ -1,0 +1,39 @@
+{{- $fullName := include "gatling-ai-server.fullname" . -}}
+Gatling AI Server runs as the Deployment {{ $fullName }} in the namespace {{ .Release.Namespace }}, image {{ .Values.image.repository }}:{{ .Values.image.tag }}.
+
+1. Reach the server
+
+   MCP clients connect to {{ trimSuffix "/" .Values.server.publicBaseUrl }}/mcp
+   server.publicBaseUrl must be the https URL your users reach: the server builds its upload and download URLs and its
+   OAuth protected resource metadata from it.
+{{- if .Values.ingress.enabled }}
+
+   The Ingress {{ $fullName }} routes {{ range $i, $h := .Values.ingress.hosts }}{{ if $i }}, {{ end }}{{ $h.host }}{{ end }} to the Service {{ $fullName }}, port 80.
+{{- else }}
+
+   No Ingress is enabled: route your ingress or gateway, with TLS, to the Service {{ $fullName }}, port 80.
+{{- end }}
+   It must keep a request open for at least 630 seconds, accept bodies of at least 10 MiB, and not buffer responses.
+
+2. Check that the server is ready
+
+   kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ $fullName }}
+   kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ $fullName }} 8080:80
+   curl -fsS http://127.0.0.1:8080/q/health/ready
+
+   Then check that {{ trimSuffix "/" .Values.server.publicBaseUrl }}/mcp answers 401 Unauthorized,
+   with a resource_metadata URL that starts with server.publicBaseUrl: MCP clients find Gatling's sign-in service there.
+
+3. Know what a restart keeps
+
+   An upgrade or a restart stops the server: the conversions in progress, uploads and download links are lost.
+{{- if .Values.persistence.enabled }}
+   The model token counts and the audit trail stay on the claim {{ .Values.persistence.existingClaim | default $fullName }}.
+{{- else }}
+   persistence.enabled is false: the model token counts and the audit trail are lost at each restart too.
+{{- end }}
+{{- if eq (toString .Values.image.tag) "latest" }}
+
+WARNING: the image tag is latest, the version Gatling published last. Pin a release version in production
+(--set image.tag=<version>) and upgrade on purpose.
+{{- end }}

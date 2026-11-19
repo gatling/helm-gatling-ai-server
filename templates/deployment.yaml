@@ -1,0 +1,137 @@
+{{- $fullName := include "gatling-ai-server.fullname" . }}
+{{- $publicBaseUrl := required "server.publicBaseUrl is required: the https URL your users' MCP clients reach the server at" .Values.server.publicBaseUrl }}
+{{- $modelBaseUrl := required "server.model.baseUrl is required: the root URL of your OpenAI-compatible model endpoint" .Values.server.model.baseUrl }}
+{{- $modelName := required "server.model.name is required: the model's name at your provider" .Values.server.model.name }}
+{{- $secretName := required "secret.name is required: the name of the Secret that holds the model endpoint's API key (see the README)" .Values.secret.name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gatling-ai-server.labels" . | nindent 4 }}
+spec:
+  # One pod, never two: the server keeps conversions, uploads and downloads in memory and writes one SQLite file.
+  # Recreate stops the old pod before it starts the new one, where a rolling update would run both at once.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "gatling-ai-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "gatling-ai-server.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ $fullName }}
+      # The server reads its settings from environment variables: keep the namespace's Services out of them.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 0
+        fsGroup: 0
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: GATLING_SERVER_PUBLIC_BASE_URL
+              value: {{ $publicBaseUrl | quote }}
+            - name: GATLING_MODEL_ENDPOINT_BASE_URL
+              value: {{ $modelBaseUrl | quote }}
+            - name: GATLING_MODEL_ENDPOINT_MODEL
+              value: {{ $modelName | quote }}
+            - name: GATLING_MODEL_ENDPOINT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: {{ .Values.secret.modelApiKeyKey | quote }}
+            - name: GATLING_MCP_REQUEST_STATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: {{ .Values.secret.requestStateKeyKey | quote }}
+                  optional: true
+            {{- with .Values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # Readiness only, and no liveness probe: the server defines no liveness check, and its startup check
+          # (/q/health/started) probes the model endpoint, which some providers keep down while conversions run.
+          startupProbe:
+            httpGet:
+              path: /q/health/ready
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /deployments/data
+      volumes:
+        # The root filesystem is read-only: the server writes only /tmp and its data folder.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default $fullName | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

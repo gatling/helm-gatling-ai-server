@@ -1,0 +1,25 @@
+# Repository files that are not part of the chart
+samples/
+.github/
+AGENTS.md
+CHANGELOG.md
+packaged-charts/
+
+# Common ignores
+.git/
+.gitignore
+.helmignore
+.DS_Store
+.svn/
+.hg/
+.bzr/
+.bzrignore
+.hgignore
+*.tgz
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.idea/
+.vscode/

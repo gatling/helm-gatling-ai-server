@@ -1,0 +1,21 @@
+apiVersion: v2
+appVersion: "2026.47.1"
+version: 0.1.0
+name: gatling-ai-server
+description: Official Gatling Helm chart for Gatling AI Server, the MCP server that converts JMeter test plans to Gatling simulations
+type: application
+home: https://gatling.io
+icon: https://helm.gatling.io/gatling.png
+maintainers:
+  - name: "Thomas Petillot"
+    email: "tpetillot@gatling.io"
+sources:
+  - "https://github.com/gatling/helm-gatling-ai-server"
+keywords:
+  - load-testing
+  - smoke-testing
+  - stress-testing
+  - capacity-testing
+  - soak-testing
+  - distributed-testing
+  - kubernetes
