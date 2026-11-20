@@ -35,6 +35,7 @@ Kubernetes 1.33.0 to 1.37.0, on every pull request and on `main`. A change to `t
   become the next GitHub release's notes.
 - Pull request bodies follow the template of gatling-agent-poc's `pr` skill: the vault task line (`Closes:` or
   `Task:`), then Merge Danger, TL;DR, Why, Sketch, Evidence.
+- Dependabot's pull requests are squashed and merged by the `Auto Merge` workflow once their `Build` passes.
 - `values.yaml` has a comment above every key, and the README's values table lists every value.
 - Every action of a workflow is pinned to a commit SHA, its version in a trailing comment.
 
