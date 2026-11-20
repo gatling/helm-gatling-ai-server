@@ -95,17 +95,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Commit and push version change
+      - name: Commit the version change
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version-bump.outputs.next-version }}
         # The first release finds Chart.yaml at its version already (0.1.0): there is nothing to commit then.
         run: |
-          git add Chart.yaml
-          if git diff --cached --quiet; then
+          if git diff --quiet -- Chart.yaml; then
             echo "Chart.yaml already holds version $VERSION"
           else
-            git commit -m "chore: bump helm chart version to $VERSION"
-            git push
+            .github/scripts/commit-via-api.sh "chore: bump helm chart version to $VERSION" Chart.yaml
           fi
 
       - name: Create and Push Tag
@@ -219,8 +218,8 @@ jobs:
 
       - name: Reset Changelog
         if: ${{ !contains(inputs.bump, 'milestone') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "No changes" > CHANGELOG.md
-          git add CHANGELOG.md
-          git commit -m "chore: reset CHANGELOG.md after release"
-          git push
+          .github/scripts/commit-via-api.sh "chore: reset CHANGELOG.md after release" CHANGELOG.md
