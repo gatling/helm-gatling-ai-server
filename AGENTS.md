@@ -1,10 +1,8 @@
 # Working in this repository
 
 The Helm chart `gatling-ai-server`, at the repository root: it deploys Gatling AI Server, the MCP server customers
-self-host to convert JMeter plans to Gatling, to any Kubernetes cluster. Its design is recorded in the vault task
-"Package gatling-ai-server as a Helm chart (2026-11-19)" of `gatling/gatling-agent-vault`; the server's own code and
-settings live in `gatling/gatling-agent-poc` (`gatling-mcp-quarkus/application/gatling-ai-server`, whose
-`src/main/docker/README.md` lists every customer setting). Verify a setting's name there before using it.
+self-host to convert JMeter plans to Gatling, to any Kubernetes cluster. The server's settings are listed in the
+[configuration reference](https://docs.gatling.io/ai/server/configuration/): check a setting's name there before using it.
 
 `samples/EcommApp.zip` is a JMeter plan for a first conversion; `.helmignore` keeps it, `.github/`, this file and
 `CHANGELOG.md` out of the chart package.
@@ -33,8 +31,7 @@ Kubernetes 1.33.0 to 1.37.0, on every pull request and on `main`. A change to `t
 - Commit subjects are conventional, `type: summary` (`feat: add the ingress timeout example`), with no scope.
 - Every user-visible change adds one bullet to `CHANGELOG.md`, which holds `No changes` between releases. Its bullets
   become the next GitHub release's notes.
-- Pull request bodies follow the template of gatling-agent-poc's `pr` skill: the vault task line (`Closes:` or
-  `Task:`), then Merge Danger, TL;DR, Why, Sketch, Evidence.
+- Pull request bodies hold the sections Merge Danger, TL;DR, Why, Sketch and Evidence, in that order.
 - Dependabot's pull requests are squashed and merged by the `Auto Merge` workflow once their `Build` passes.
 - `main` requires signed commits: the `Release` workflow makes its commits through GitHub's API, which signs them
   (`.github/scripts/commit-via-api.sh`), never with `git push`.

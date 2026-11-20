@@ -159,8 +159,7 @@ jobs:
 
           echo "Repository index updated at /index.yaml"
 
-      # Only production sits behind CloudFront: the dev environment's SE_HELM_BASE_URL is its S3 bucket,
-      # served directly, so a milestone has no cache to invalidate.
+      # A milestone release has no CloudFront cache to invalidate: only a production release does.
       - name: Create CloudFront invalidation (production)
         if: needs.version-bump.outputs.environment == 'production'
         env:
