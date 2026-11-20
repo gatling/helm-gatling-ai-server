@@ -10,11 +10,8 @@ on:
         type: choice
         options:
           - patch
-          - patch-milestone
           - minor
-          - minor-milestone
           - major
-          - major-milestone
 
 permissions:
   contents: read
@@ -25,10 +22,8 @@ jobs:
     outputs:
       next-tag: ${{ steps.version.outputs.next-tag }}
       next-version: ${{ steps.version.outputs.next-version }}
-      environment: ${{ steps.determine-environment.outputs.environment }}
     permissions:
       contents: write
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,22 +37,10 @@ jobs:
           repo: ${{ github.repository }}
           bump: ${{ inputs.bump || 'patch' }}
 
-      # Decided from the bump asked for, as the Terraform modules' release workflows do: a milestone
-      # version carries an M<timestamp> marker, never the word "milestone".
-      - name: Determine environment
-        id: determine-environment
-        env:
-          BUMP: ${{ inputs.bump || 'patch' }}
-        run: |
-          if [[ "$BUMP" == *-milestone ]]; then
-            echo "environment=dev" >> "$GITHUB_OUTPUT"
-          else
-            echo "environment=production" >> "$GITHUB_OUTPUT"
-          fi
   release:
     needs: version-bump
     runs-on: ubuntu-latest
-    environment: ${{ needs.version-bump.outputs.environment }}
+    environment: production
     permissions:
       contents: write
       id-token: write
@@ -159,9 +142,7 @@ jobs:
 
           echo "Repository index updated at /index.yaml"
 
-      # A milestone release has no CloudFront cache to invalidate: only a production release does.
-      - name: Create CloudFront invalidation (production)
-        if: needs.version-bump.outputs.environment == 'production'
+      - name: Create CloudFront invalidation
         env:
           DOCUMENT_NAME: ${{ vars.CLOUDFRONT_INVALIDATION_DOCUMENT }}
         run: |
@@ -181,17 +162,13 @@ jobs:
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
-        if: needs.version-bump.outputs.environment == 'production'
         with:
           tag_name: ${{ needs.version-bump.outputs.next-tag }}
           name: Helm Chart ${{ needs.version-bump.outputs.next-version }}
           files: ./packaged-charts/*.tgz
-          draft: ${{ needs.version-bump.outputs.environment != 'production' }}
           body: |
             ## Helm Chart Release ${{ needs.version-bump.outputs.next-version }}
 
-            **Type**: ${{ needs.version-bump.outputs.environment == 'production' && 'Production Release' || 'Milestone (Development)' }}
-            **Environment**: ${{ needs.version-bump.outputs.environment }}
             **Bump**: ${{ github.event.inputs.bump }}
 
             ### Installation
@@ -216,7 +193,6 @@ jobs:
             ${{ steps.changelog.outputs.content }}
 
       - name: Reset Changelog
-        if: ${{ !contains(inputs.bump, 'milestone') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
