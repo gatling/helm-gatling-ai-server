@@ -158,7 +158,7 @@ BackendConfig or, behind a GKE Gateway, a GCPBackendPolicy, whose backend timeou
 
 ## Data and restarts
 
-The server keeps nothing across a restart. The chart mounts no persistent volume: the server's data folder,
+Each new pod starts the server empty. The chart mounts no persistent volume: the server's data folder,
 `/deployments/data`, is an emptyDir, and the rest of its state is in memory. An upgrade, a `kubectl rollout restart`
 or a new pod starts the server empty: the conversions in progress, the uploads, the download links and the day's
 model token count are lost.

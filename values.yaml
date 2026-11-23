@@ -104,8 +104,8 @@ ingress:
 # ----------------------------------------------------------------------
 # POD
 # ----------------------------------------------------------------------
-# The server runs in one pod and keeps nothing across a restart: an upgrade or a restart starts a new pod, whose data
-# folder (/deployments/data, an emptyDir) and memory start empty.
+# The server runs in one pod and keeps nothing in a new one: an upgrade or a rollout restart starts a new pod, whose
+# data folder (/deployments/data, an emptyDir) and memory start empty.
 # Resource requests and limits of the server's container. The JVM's heap takes 75% of the memory limit.
 resources:
   requests:

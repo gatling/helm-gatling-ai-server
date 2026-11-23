@@ -1,6 +1,6 @@
 - First release of the `gatling-ai-server` chart, which deploys Gatling AI Server (`gatlingcorp/gatling-ai-server`, the tag `latest`, the chart's `appVersion`, unless you pin `image.tag`) to Kubernetes
 - One server pod, never two, replaced with the `Recreate` strategy, ready once `/q/health/ready` answers
 - The required settings as values (`server.publicBaseUrl`, `server.model.baseUrl`, `server.model.name`), the model API key and the request state key read from a Secret you create (`secret.name`), and any other setting through `env` and `envFrom`
-- No persistent volume: the server's data folder is an emptyDir, and the server keeps nothing across a restart
+- No persistent volume: the server's data folder is an emptyDir, and each new pod starts the server empty
 - An optional Ingress (`ingress`), and a ClusterIP Service on port 80
 - A restricted pod: user 1001, group 0, read-only root filesystem, no Linux capability, `RuntimeDefault` seccomp profile, no service account token

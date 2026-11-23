@@ -24,10 +24,10 @@ Gatling AI Server runs as the Deployment {{ $fullName }} in the namespace {{ .Re
    Then check that {{ trimSuffix "/" .Values.server.publicBaseUrl }}/mcp answers 401 Unauthorized,
    with a resource_metadata URL that starts with server.publicBaseUrl: MCP clients find Gatling's sign-in service there.
 
-3. Know what a restart keeps
+3. Know what a new pod keeps
 
-   Nothing. An upgrade or a restart starts a new pod, whose data folder (an emptyDir) and memory start empty: the
-   conversions in progress, the uploads, the download links and the day's model token count are lost.
+   Nothing. An upgrade or a rollout restart starts a new pod, whose data folder (an emptyDir) and memory start empty:
+   the conversions in progress, the uploads, the download links and the day's model token count are lost.
 {{- if eq (toString .Values.image.tag) "latest" }}
 
 WARNING: the image tag is latest, the version Gatling published last. Pin a release version in production
