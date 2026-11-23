@@ -53,8 +53,6 @@ secret:
 # name/value or name/valueFrom entries. If you raise GATLING_SERVER_SYNC_TIMEOUT, keep your ingress or gateway timeout
 # at least 60 seconds above it.
 env: []
-# - name: GATLING_CONVERSIONS_HISTORY_ENABLED
-#   value: "true"
 # - name: QUARKUS_LOG_CONSOLE_JSON_ENABLED
 #   value: "true"
 
@@ -62,25 +60,6 @@ env: []
 envFrom: []
 # - configMapRef:
 #     name: gatling-ai-server-settings
-
-# ----------------------------------------------------------------------
-# PERSISTENCE
-# ----------------------------------------------------------------------
-# The server's data folder, /deployments/data: the model token counts and the audit trail (an SQLite file), and the
-# conversion history when you turn it on. Conversions, uploads and downloads are in memory, lost at each restart.
-persistence:
-  # Keep the data folder on a PersistentVolumeClaim. When false, it is an emptyDir, emptied at each restart.
-  enabled: true
-  # StorageClass of the claim the chart creates. Empty uses the cluster's default StorageClass.
-  storageClass: ""
-  # Access modes of the claim the chart creates.
-  accessModes:
-    - ReadWriteOnce
-  # Size of the claim the chart creates.
-  size: 1Gi
-  # Name of an existing claim to use instead of creating one. Its volume must be writable by user 1001 or group 0,
-  # and not mounted noexec.
-  existingClaim: ""
 
 # ----------------------------------------------------------------------
 # INGRESS
@@ -125,6 +104,8 @@ ingress:
 # ----------------------------------------------------------------------
 # POD
 # ----------------------------------------------------------------------
+# The server runs in one pod and keeps nothing across a restart: an upgrade or a restart starts a new pod, whose data
+# folder (/deployments/data, an emptyDir) and memory start empty.
 # Resource requests and limits of the server's container. The JVM's heap takes 75% of the memory limit.
 resources:
   requests:

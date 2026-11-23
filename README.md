@@ -83,8 +83,8 @@ Convert samples/EcommApp.zip to a Gatling simulation.
 
 > [!TIP]
 > Any other server setting of the [configuration reference](https://docs.gatling.io/ai/server/configuration/), such
-> as the conversion history, the limits or JSON logs, goes in `env` or `envFrom`:
-> `--set 'env[0].name=GATLING_CONVERSIONS_HISTORY_ENABLED' --set-string 'env[0].value=true'`.
+> as the limits or JSON logs, goes in `env` or `envFrom`:
+> `--set 'env[0].name=QUARKUS_LOG_CONSOLE_JSON_ENABLED' --set-string 'env[0].value=true'`.
 
 ## Values
 
@@ -102,11 +102,6 @@ Convert samples/EcommApp.zip to a Gatling simulation.
 | `image.tag` | `latest` | The image's tag: pin a release version in production. |
 | `image.pullPolicy` | `Always` | How to pull the image. |
 | `imagePullSecrets` | `[]` | Secrets to pull the image from a private registry. |
-| `persistence.enabled` | `true` | Keep the data folder on a PersistentVolumeClaim; when `false`, on an emptyDir. |
-| `persistence.storageClass` | `""` | The StorageClass of the claim the chart creates; empty uses the cluster's default. |
-| `persistence.accessModes` | `[ReadWriteOnce]` | The access modes of the claim the chart creates. |
-| `persistence.size` | `1Gi` | The size of the claim the chart creates. |
-| `persistence.existingClaim` | `""` | An existing claim to use instead of creating one. |
 | `ingress.enabled` | `false` | Create an Ingress. |
 | `ingress.className` | `""` | The IngressClass; empty uses the cluster's default. |
 | `ingress.annotations` | `{}` | The ingress controller's annotations: the timeout, body limit and buffering of [Expose the server](#expose-the-server). |
@@ -127,7 +122,6 @@ In the release's namespace, every resource named after the release (`gatling-ai-
   restricted Pod Security Standard admits. Kubernetes sends it traffic once `/q/health/ready` answers; there is no
   liveness probe.
 - A ClusterIP Service on port 80, which forwards to the server's plain HTTP port 8080.
-- A PersistentVolumeClaim, unless `persistence.enabled` is `false` or `persistence.existingClaim` is set.
 - A ServiceAccount with no API token: the server calls no Kubernetes API.
 - An Ingress, when `ingress.enabled` is `true`.
 
@@ -164,16 +158,11 @@ BackendConfig or, behind a GKE Gateway, a GCPBackendPolicy, whose backend timeou
 
 ## Data and restarts
 
-The server's data folder, `/deployments/data`, lives on the PersistentVolumeClaim: the model token counts and the
-audit trail, in an SQLite file, and the conversion history when you turn it on. They stay across a restart and an
-upgrade. With `persistence.enabled: false`, the folder is an emptyDir, emptied at each restart.
+The server keeps nothing across a restart. The chart mounts no persistent volume: the server's data folder,
+`/deployments/data`, is an emptyDir, and the rest of its state is in memory. An upgrade, a `kubectl rollout restart`
+or a new pod starts the server empty: the conversions in progress, the uploads, the download links and the day's
+model token count are lost.
 
-Everything else resets at each restart: the conversions in progress, the uploads and the download links are in
-memory. An upgrade, a `kubectl rollout restart` or a new pod loses them.
-
-- An existing claim (`persistence.existingClaim`) must be writable by user 1001 or group 0, and not mounted `noexec`.
-  Kubernetes gives the volume to group 0 (`fsGroup`) only for volume types that support it: others, such as NFS or
-  hostPath, keep their owner.
 - The server reads the Secret at startup: after changing a key, run
   `kubectl --namespace gatling rollout restart deployment/gatling-ai-server`.
 - An upgrade stops the old pod, then gives the new one up to 5 minutes to become ready (its startup probe). With
@@ -185,9 +174,6 @@ memory. An upgrade, a `kubectl rollout restart` or a new pod loses them.
 ```sh
 helm uninstall gatling-ai-server -n gatling
 ```
-It deletes the PersistentVolumeClaim the chart created, with the token counts, the audit trail and the conversion
-history: a volume provisioned with the usual `Delete` reclaim policy goes with it. A claim you set in
-`persistence.existingClaim` is kept.
 
 2. Remove the Secret you created (optional):
 ```sh
