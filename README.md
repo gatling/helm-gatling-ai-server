@@ -82,6 +82,11 @@ with `server.publicBaseUrl`: if it doesn't, fix that value.
 ```text
 Convert samples/EcommApp.zip to a Gatling simulation.
 ```
+That plan has no code snippet, so its conversion never calls your model endpoint, which gets only the snippets the
+server can't translate by itself, such as a JSR223 script that calls a Java API (a script that only sets variables is
+ported by rule). To test your model API key, convert a plan that holds one, without asking for
+[caller completion](https://docs.gatling.io/ai/server/convert/#choose-who-ports-the-code-snippets): with it, your
+assistant's own model ports the snippets and the key isn't used.
 
 > [!TIP]
 > Any other server setting of the [configuration reference](https://docs.gatling.io/ai/server/configuration/), such
@@ -106,7 +111,7 @@ Convert samples/EcommApp.zip to a Gatling simulation.
 | `imagePullSecrets` | `[]` | Secrets to pull the image from a private registry. |
 | `ingress.enabled` | `false` | Create an Ingress. |
 | `ingress.className` | `""` | The IngressClass; empty uses the cluster's default. |
-| `ingress.annotations` | `{}` | The ingress controller's annotations: the timeout, body limit and buffering of [Expose the server](#expose-the-server). |
+| `ingress.annotations` | `{}` | The ingress controller's annotations: the timeout, body limit and buffering of [Expose the server](#expose-the-server) and, for an ALB, its scheme, listener and certificate. |
 | `ingress.hosts` | `gatling-ai.example.com`, path `/` | The Ingress's hosts and paths: the host of `server.publicBaseUrl`. |
 | `ingress.tls` | `[]` | The Ingress's TLS: a Secret with each host's certificate. |
 | `resources` | requests `cpu: 1`, `memory: 2Gi`; limits `memory: 2Gi` | The container's resources. The JVM's heap takes 75% of the memory limit. |
@@ -151,8 +156,17 @@ Each controller sets these its own way. Examples of `ingress.annotations`:
 
 | Controller | Annotations |
 |---|---|
-| [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/) | `alb.ingress.kubernetes.io/target-type: ip` (the chart's Service is a ClusterIP), `alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=630`, `alb.ingress.kubernetes.io/healthcheck-path: /q/health/ready` |
+| [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/) | `alb.ingress.kubernetes.io/scheme: internet-facing`, `alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'`, `alb.ingress.kubernetes.io/certificate-arn: <ARN of an ACM certificate for the host>`, `alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06`, `alb.ingress.kubernetes.io/target-type: ip` (the chart's Service is a ClusterIP), `alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=630`, `alb.ingress.kubernetes.io/healthcheck-path: /q/health/ready` |
 | [Ingress NGINX](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/) (retired in March 2026) | `nginx.ingress.kubernetes.io/proxy-read-timeout: "630"`, `nginx.ingress.kubernetes.io/proxy-send-timeout: "630"`, `nginx.ingress.kubernetes.io/proxy-body-size: 10m`, `nginx.ingress.kubernetes.io/proxy-buffering: "off"` |
+
+With the AWS Load Balancer Controller, set `ingress.className` to the controller's IngressClass, usually `alb`. These
+annotations give an internet-facing ALB with an HTTPS listener on port 443: without `scheme`, `listen-ports` and
+`certificate-arn`, the ALB is internal, serving only clients with access to your VPC, and listens on plain HTTP.
+`ssl-policy` accepts TLS 1.3 and 1.2 only, where the controller's default policy also accepts TLS 1.0 and 1.1. The
+controller never reads the Secret that `ingress.tls` names: the ALB ends TLS with the ACM certificate that
+`certificate-arn` names, in the cluster's region, so leave `ingress.tls` out. `target-type: ip` sends requests straight
+to the pod, since the chart's Service is a ClusterIP. Once the controller has created the ALB, point the host's DNS
+record at the ADDRESS that `kubectl --namespace gatling get ingress` shows.
 
 Other controllers keep these settings outside the Ingress: Traefik in its entry points' configuration, GKE in a
 BackendConfig or, behind a GKE Gateway, a GCPBackendPolicy, whose backend timeout is 30 seconds by default. The

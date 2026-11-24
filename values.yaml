@@ -76,9 +76,20 @@ ingress:
   enabled: false
   # IngressClass of your ingress controller. Empty uses the cluster's default IngressClass.
   className: ""
-  # Annotations of your ingress controller that set the timeout, body limit and buffering above. Examples:
+  # Annotations of your ingress controller that set the timeout, body limit and buffering above and, for an ALB, its
+  # scheme, listener and certificate. Examples:
   annotations: {}
-    # AWS Load Balancer Controller, which needs target-type ip with the chart's ClusterIP Service:
+    # AWS Load Balancer Controller, whose IngressClass is usually alb. Without scheme, listen-ports and
+    # certificate-arn, the ALB is internal and listens on plain HTTP. The controller never reads the Secret that
+    # ingress.tls names: the ALB ends TLS with the ACM certificate that certificate-arn names, in the cluster's region,
+    # so leave ingress.tls out. Point the host's DNS record at the ADDRESS that
+    # kubectl --namespace gatling get ingress shows. These annotations give an internet-facing ALB with an HTTPS
+    # listener on port 443 that accepts TLS 1.3 and 1.2 only, and send requests straight to the pod (target-type ip),
+    # since the chart's Service is a ClusterIP:
+    # alb.ingress.kubernetes.io/scheme: internet-facing
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    # alb.ingress.kubernetes.io/certificate-arn: <ARN of an ACM certificate for the host>
+    # alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
     # alb.ingress.kubernetes.io/target-type: ip
     # alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=630
     # alb.ingress.kubernetes.io/healthcheck-path: /q/health/ready
