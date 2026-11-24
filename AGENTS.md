@@ -4,8 +4,8 @@ The Helm chart `gatling-ai-server`, at the repository root: it deploys Gatling A
 self-host to convert JMeter plans to Gatling, to any Kubernetes cluster. The server's settings are listed in the
 [configuration reference](https://docs.gatling.io/ai/server/configuration/): check a setting's name there before using it.
 
-`samples/EcommApp.zip` is a JMeter plan for a first conversion; `.helmignore` keeps it, `.github/`, this file and
-`CHANGELOG.md` out of the chart package.
+`samples/EcommApp.zip` is a JMeter plan for a first conversion and `docs/architecture.png` the README's diagram;
+`.helmignore` keeps them, `.github/`, this file and `CHANGELOG.md` out of the chart package.
 
 ## Check a change
 

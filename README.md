@@ -8,6 +8,8 @@ others). Users sign in with their Gatling Enterprise account. The
 [Gatling AI Server documentation](https://docs.gatling.io/ai/server/) explains the server, its settings and how to
 connect an AI assistant.
 
+![Your users' AI assistant reaches Gatling AI Server in your Kubernetes cluster through your TLS ingress controller or gateway, then the chart's ClusterIP Service on port 80; in the release namespace, the server runs as a one-pod Deployment, its data folder an emptyDir, under a ServiceAccount with no API token, reads the model API key at startup from the Secret you create, beside the optional Ingress whose rules your controller reads; it sends code snippets to your model endpoint and validates tokens against Gatling's sign-in service, where users sign in from their browser](docs/architecture.png)
+
 ## Prerequisites
 
 - A running Kubernetes cluster. The chart's manifests are checked against the API schemas of Kubernetes 1.33 to 1.37.

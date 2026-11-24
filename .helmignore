@@ -1,5 +1,6 @@
 # Repository files that are not part of the chart
 samples/
+docs/
 .github/
 AGENTS.md
 CHANGELOG.md
