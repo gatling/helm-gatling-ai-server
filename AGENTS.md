@@ -46,9 +46,9 @@ writes anything; then it commits the next version into `Chart.yaml`, tags it `v<
 `gatling-ai-server-<version>.tgz` to the bucket behind `https://helm.gatling.io`, merges it into the existing
 `index.yaml` (which lists `enterprise-locations-packages` too), then publishes a GitHub release whose notes are
 `CHANGELOG.md` and resets that file. The landing page of `helm.gatling.io` belongs to `gatling/helm-control-plane`. The
-workflow needs the `production` environment, which deploys from `main` only, with the `SE_HELM_*` variables,
-`CLOUDFRONT_INVALIDATION_DOCUMENT` and the `GATLING_CI_TOKEN` secret, as `helm-control-plane` has them, and an AWS
-role that trusts this repository's `production` environment.
+workflow needs the `production` environment, which deploys from `main` only and holds the `SE_HELM_*` variables and
+`CLOUDFRONT_INVALIDATION_DOCUMENT`, as `helm-control-plane`'s does; the organization secret `GATLING_CI_TOKEN`; and an
+AWS role that trusts this repository's `production` environment.
 
 The first release is a `minor` bump: with no `v*` tag, the version-bump action starts from 0.0.0, so `minor` gives
 0.1.0, the version `Chart.yaml` holds, where the default `patch` would give 0.0.1.

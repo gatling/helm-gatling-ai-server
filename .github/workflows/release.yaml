@@ -74,7 +74,8 @@ jobs:
           ls -lh ./packaged-charts/
 
       # Assumed before the release writes anything: a role that refuses this repository stops the release here, with no
-      # version commit and no tag pushed, so a rerun releases the same version.
+      # version commit and no tag pushed, so a new run of the workflow on main releases the same version. Prefer it to
+      # GitHub's Re-run, which checks out the commit the failed run started from, even once main has moved on.
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
