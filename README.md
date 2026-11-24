@@ -82,6 +82,9 @@ with `server.publicBaseUrl`: if it doesn't, fix that value.
 ```text
 Convert samples/EcommApp.zip to a Gatling simulation.
 ```
+That plan has no code snippet, such as a JSR223 or BeanShell script, so its conversion never calls your model endpoint
+and doesn't test your model API key. The server sends the model only the code snippets it can't translate: to test the
+key, convert one of your own plans that holds such a script.
 
 > [!TIP]
 > Any other server setting of the [configuration reference](https://docs.gatling.io/ai/server/configuration/), such
