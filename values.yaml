@@ -78,7 +78,13 @@ ingress:
   className: ""
   # Annotations of your ingress controller that set the timeout, body limit and buffering above. Examples:
   annotations: {}
-    # AWS Load Balancer Controller, which needs target-type ip with the chart's ClusterIP Service:
+    # AWS Load Balancer Controller, whose IngressClass is usually alb. These give an internet-facing ALB with an HTTPS
+    # listener on port 443 and the ACM certificate of certificate-arn, in the cluster's region: leave tls empty, which
+    # the ALB doesn't apply. The chart's ClusterIP Service needs target-type ip. Point the host's DNS record at the
+    # ADDRESS that kubectl get ingress shows:
+    # alb.ingress.kubernetes.io/scheme: internet-facing
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:<region>:<account-id>:certificate/<certificate-id>
     # alb.ingress.kubernetes.io/target-type: ip
     # alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=630
     # alb.ingress.kubernetes.io/healthcheck-path: /q/health/ready

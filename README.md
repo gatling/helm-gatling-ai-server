@@ -154,8 +154,15 @@ Each controller sets these its own way. Examples of `ingress.annotations`:
 
 | Controller | Annotations |
 |---|---|
-| [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/) | `alb.ingress.kubernetes.io/target-type: ip` (the chart's Service is a ClusterIP), `alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=630`, `alb.ingress.kubernetes.io/healthcheck-path: /q/health/ready` |
+| [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/) | `alb.ingress.kubernetes.io/scheme: internet-facing`, `alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'`, `alb.ingress.kubernetes.io/certificate-arn: <ARN of an ACM certificate for the host>`, `alb.ingress.kubernetes.io/target-type: ip` (the chart's Service is a ClusterIP), `alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=630`, `alb.ingress.kubernetes.io/healthcheck-path: /q/health/ready` |
 | [Ingress NGINX](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/) (retired in March 2026) | `nginx.ingress.kubernetes.io/proxy-read-timeout: "630"`, `nginx.ingress.kubernetes.io/proxy-send-timeout: "630"`, `nginx.ingress.kubernetes.io/proxy-body-size: 10m`, `nginx.ingress.kubernetes.io/proxy-buffering: "off"` |
+
+With the AWS Load Balancer Controller, set `ingress.className` to the controller's IngressClass, usually `alb`. These
+annotations give an internet-facing ALB with an HTTPS listener on port 443: without the first three, the ALB is
+internal, serving only clients with access to your VPC, and listens on plain HTTP. The ALB ends TLS with the ACM
+certificate that `certificate-arn` names, which must be in the cluster's region, not with a Secret: `ingress.tls`
+doesn't apply, leave it empty. Once the controller has created the ALB, point the host's DNS record at the ADDRESS that
+`kubectl --namespace gatling get ingress` shows.
 
 Other controllers keep these settings outside the Ingress: Traefik in its entry points' configuration, GKE in a
 BackendConfig or, behind a GKE Gateway, a GCPBackendPolicy, whose backend timeout is 30 seconds by default. The
