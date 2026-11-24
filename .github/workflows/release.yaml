@@ -73,6 +73,14 @@ jobs:
           echo "Packaged chart:"
           ls -lh ./packaged-charts/
 
+      # Assumed before the release writes anything: a role that refuses this repository stops the release here, with no
+      # version commit and no tag pushed, so a rerun releases the same version.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.SE_HELM_AWS_ROLE }}
+          aws-region: ${{ vars.SE_HELM_AWS_S3_REGION }}
+
       - name: Configure git identity
         run: |
           git config user.name "github-actions[bot]"
@@ -98,12 +106,6 @@ jobs:
           echo "The next tag is $NEXT_TAG"
           git tag -a "$NEXT_TAG" -m "Release $NEXT_VERSION"
           git push origin "$NEXT_TAG"
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ vars.SE_HELM_AWS_ROLE }}
-          aws-region: ${{ vars.SE_HELM_AWS_S3_REGION }}
 
       # The repository's landing page (index.html, gatling.png, favicon.ico) belongs to helm-control-plane: this
       # workflow uploads the chart and its index entry only.
