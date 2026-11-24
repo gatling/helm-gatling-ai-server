@@ -24,14 +24,10 @@ Gatling AI Server runs as the Deployment {{ $fullName }} in the namespace {{ .Re
    Then check that {{ trimSuffix "/" .Values.server.publicBaseUrl }}/mcp answers 401 Unauthorized,
    with a resource_metadata URL that starts with server.publicBaseUrl: MCP clients find Gatling's sign-in service there.
 
-3. Know what a restart keeps
+3. Know what a new pod keeps
 
-   An upgrade or a restart stops the server: the conversions in progress, uploads and download links are lost.
-{{- if .Values.persistence.enabled }}
-   The model token counts and the audit trail stay on the claim {{ .Values.persistence.existingClaim | default $fullName }}.
-{{- else }}
-   persistence.enabled is false: the model token counts and the audit trail are lost at each restart too.
-{{- end }}
+   Nothing. An upgrade or a rollout restart starts a new pod, whose data folder (an emptyDir) and memory start empty:
+   the conversions in progress, the uploads, the download links and the day's model token count are lost.
 {{- if eq (toString .Values.image.tag) "latest" }}
 
 WARNING: the image tag is latest, the version Gatling published last. Pin a release version in production

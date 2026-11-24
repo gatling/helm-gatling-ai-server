@@ -11,8 +11,9 @@ metadata:
   labels:
     {{- include "gatling-ai-server.labels" . | nindent 4 }}
 spec:
-  # One pod, never two: the server keeps conversions, uploads and downloads in memory and writes one SQLite file.
-  # Recreate stops the old pod before it starts the new one, where a rolling update would run both at once.
+  # One pod, never two: the server keeps conversions, uploads and download links in its own memory, which a second
+  # pod would not share. Recreate stops the old pod before it starts the new one, where a rolling update would run
+  # both at once.
   replicas: 1
   strategy:
     type: Recreate
@@ -116,13 +117,10 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        # The data folder must be writable and not mounted noexec. It is an emptyDir, which each new pod gets empty:
+        # the server keeps nothing from one pod to the next.
         - name: data
-          {{- if .Values.persistence.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ .Values.persistence.existingClaim | default $fullName | quote }}
-          {{- else }}
           emptyDir: {}
-          {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

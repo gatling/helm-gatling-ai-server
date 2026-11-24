@@ -15,7 +15,7 @@ command exits 0 and kubeconform reports `Invalid: 0, Errors: 0` for every varian
 ```bash
 REQ="--set server.publicBaseUrl=https://gatling-ai.example.com --set server.model.baseUrl=https://api.example.com/v1/ --set server.model.name=example-model --set secret.name=gatling-ai-server"
 helm lint . && helm lint --strict . $REQ
-for variant in "" "--set ingress.enabled=true" "--set persistence.enabled=false"; do
+for variant in "" "--set ingress.enabled=true"; do
   helm template gatling-ai-server . $REQ $variant \
     | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary -kubernetes-version 1.33.0 -
 done
@@ -51,13 +51,15 @@ workflow needs the `production` environment with the `SE_HELM_*` variables, `CLO
 The first release is a `minor` bump: with no `v*` tag, the version-bump action starts from 0.0.0, so `minor` gives
 0.1.0, the version `Chart.yaml` holds, where the default `patch` would give 0.0.1.
 
-`appVersion` names the server release the chart targets; the image tag defaults to `latest`.
+`appVersion` is `latest`, the image tag the chart deploys unless `image.tag` pins a release; the release process bumps
+`version` only.
 
 ## Invariants
 
 Every change keeps these; a pull request that must change one says so in its Merge Danger:
 
-- One replica with the `Recreate` strategy: two pods never run on the server's in-memory state and SQLite file.
+- One replica with the `Recreate` strategy: two pods never run on the server's in-memory state.
+- No persistent volume: `/deployments/data` is an emptyDir, and the server keeps nothing across a restart.
 - No secret value in the values: the model API key and the request state key come from a Secret the customer
   creates, by `secretKeyRef`.
 - The readiness probe on `/q/health/ready` (the startup probe too), and no liveness probe.

@@ -43,8 +43,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rendered"
           helm template gatling-ai-server . "${required[@]}" > "$RUNNER_TEMP/rendered/default.yaml"
           helm template gatling-ai-server . "${required[@]}" --set ingress.enabled=true > "$RUNNER_TEMP/rendered/ingress.yaml"
-          helm template gatling-ai-server . "${required[@]}" --set persistence.enabled=false > "$RUNNER_TEMP/rendered/no-persistence.yaml"
-          helm template gatling-ai-server . "${required[@]}" --set persistence.existingClaim=gatling-ai-server-data > "$RUNNER_TEMP/rendered/existing-claim.yaml"
           if helm template gatling-ai-server . > /dev/null 2>&1; then
             echo "The chart rendered without its required values"
             exit 1
