@@ -1,1 +1,1 @@
-No changes
+- Search the EcommApp sample by the product name its CSV defines: its Search request read `${product_name}`, which nothing sets, so JMeter and the converted simulation both sent that text as written.
